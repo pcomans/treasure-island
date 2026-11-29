@@ -26,7 +26,7 @@ extends Node
 ## seconds=N (?trace=drive&seconds=120, --trace-seconds=N natively) the trace ends N s
 ## after its first record, wherever it is, and shows its results; with scale=S
 ## (&scale=0.5, --trace-scale=S) the run draws the world at that 3D resolution (one the
-## Options menu offers: 0.5, 0.67, 0.75 or 1), applied as the menu applies it (not
+## Options menu offers: 0.3, 0.5, 0.67, 0.75 or 1), applied as the menu applies it (not
 ## kept) and put back at the end. A "view" marker records the 3D scale, MSAA, window
 ## and visible rect at the start and whenever one changes (an Options change mid-run).
 ## Then,

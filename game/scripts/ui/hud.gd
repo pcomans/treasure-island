@@ -67,8 +67,12 @@ const START_SILENT_NOTE := "Turn off silent mode to hear sound"
 const START_NOTE_FONT_PX := 24
 ## The options screen's choice buttons (shadow levels, frame rate limits,
 ## resolutions) are at least this wide (px), and the one in use is filled in the
-## headings' colour with this dark type.
+## headings' colour with this dark type. The resolutions, five of them, are at least
+## OPTIONS_RESOLUTION_MIN_WIDTH_PX wide instead: their row then needs no more width
+## than the frame rate row's, so the panel keeps its width and fits the page of a
+## phone held upright (720 px across, main.gd's TOUCH_LAYOUT_PX).
 const OPTIONS_LEVEL_MIN_WIDTH_PX := 100.0
+const OPTIONS_RESOLUTION_MIN_WIDTH_PX := 80.0
 const OPTIONS_ACTIVE_TEXT_COLOR := Color(0.04, 0.07, 0.1)
 ## The keyboard focus ring on a choice button and the start prompt's Play button:
 ## this wide (px), on the button's own shape, in the dark type's colour on a blue
@@ -584,7 +588,7 @@ func set_shadow_levels(levels: Array, current: String) -> void:
 ## With one frame rate alone there is no limit to choose: the row keeps its switch.
 func set_graphics(frame_rate_choices: Array, resolution_choices: Array, current: Dictionary) -> void:
 	_fill_choices(frame_rates, _frame_rate_group, frame_rate_choices, func(id: String) -> void: graphics_chosen.emit(GraphicsSettings.FRAME_RATE_KEY, id))
-	_fill_choices(resolutions, _resolution_group, resolution_choices, func(id: String) -> void: graphics_chosen.emit(GraphicsSettings.RESOLUTION_KEY, id))
+	_fill_choices(resolutions, _resolution_group, resolution_choices, func(id: String) -> void: graphics_chosen.emit(GraphicsSettings.RESOLUTION_KEY, id), OPTIONS_RESOLUTION_MIN_WIDTH_PX)
 	for button: Node in frame_rates.get_children() + resolutions.get_children():
 		(button as Button).tooltip_text = str(button.get_meta("note"))
 	frame_rates.visible = frame_rate_choices.size() > 1
@@ -624,10 +628,9 @@ static func frame_rate_touch_position(safe: Rect2, label_size: Vector2) -> Vecto
 
 
 ## Fills a row with a toggle button for each choice ({id, name, note}), one pressed
-## at a time (group), at least OPTIONS_LEVEL_MIN_WIDTH_PX wide and thumb-sized on a
-## touch screen, the one in use in the headings' blue. Pressing one calls chosen
-## with its id.
-func _fill_choices(row: HBoxContainer, group: ButtonGroup, choices: Array, chosen: Callable) -> void:
+## at a time (group), at least min_width wide and thumb-sized on a touch screen, the
+## one in use in the headings' blue. Pressing one calls chosen with its id.
+func _fill_choices(row: HBoxContainer, group: ButtonGroup, choices: Array, chosen: Callable, min_width := OPTIONS_LEVEL_MIN_WIDTH_PX) -> void:
 	for child: Node in row.get_children():
 		row.remove_child(child)
 		child.queue_free()
@@ -639,7 +642,7 @@ func _fill_choices(row: HBoxContainer, group: ButtonGroup, choices: Array, chose
 		button.toggle_mode = true
 		button.button_group = group
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size = Vector2(OPTIONS_LEVEL_MIN_WIDTH_PX, 64.0 if _touch else 40.0)
+		button.custom_minimum_size = Vector2(min_width, 64.0 if _touch else 40.0)
 		button.set_meta("note", str(choice.note))
 		_active_level_style(button)
 		button.toggled.connect(func(on: bool) -> void:

@@ -8,11 +8,12 @@ extends RefCounted
 ## fewer pixels a frame: less heat, fan noise and battery.
 ##
 ## The defaults: no limit but the screen's own refresh (vsync, which project.godot
-## leaves on), the world drawn at the window's full resolution on desktop and at two
-## thirds on the web (owner, 2026-11-15), no frame rate shown. A choice applies at
-## once and is kept in ShadowQuality.settings_path, section graphics, beside the
-## shadow level; a test or capture driver gets the defaults (main.gd's
-## use_saved_settings and player_settings_problem).
+## leaves on), the world drawn at the window's full resolution on desktop and at half
+## of it on the web (owner, 2026-11-29: "let's default web to 50% resolution and
+## allow selecting as low as 30%"), no frame rate shown. A choice applies at once and
+## is kept in ShadowQuality.settings_path, section graphics, beside the shadow level;
+## a test or capture driver gets the defaults (main.gd's use_saved_settings and
+## player_settings_problem).
 ##
 ## The limit is Engine.max_fps. Godot 4.7.2 sleeps its main loop to that rate
 ## (OS::add_frame_delay, core/os/os.cpp), and on the Mac's Metal driver also shows
@@ -34,10 +35,11 @@ extends RefCounted
 ## pass, "slightly more expensive than bilinear, but it produces significantly higher
 ## image quality" (doc/classes/Viewport.xml). The web's Compatibility renderer has no
 ## FSR and keeps the project's bilinear scaling, as Godot would fall back to
-## (RendererViewport::_configure_3d_render_buffers). The steps are AMD's Performance
-## (50 %) and Quality (67 %) presets, three quarters (near Ultra Quality's 77 %) and
-## the full window. Below full scale Godot also samples textures log2(scale) mip
-## levels sharper (the same function), and MSAA, SSAO, glow and fog work on the
+## (RendererViewport::_configure_3d_render_buffers). The steps are 30 % (the lowest
+## the owner asked for, 2026-11-29), AMD's Performance (50 %) and Quality (67 %)
+## presets, three quarters (near Ultra Quality's 77 %) and the full window; every
+## platform offers them all. Below full scale Godot also samples textures log2(scale)
+## mip levels sharper (the same function), and MSAA, SSAO, glow and fog work on the
 ## smaller image.
 
 ## Each choice: its id (what the settings file keeps), its name on the Options
@@ -53,6 +55,8 @@ const FRAME_RATES: Array[Dictionary] = [
 		"note": "As many frames as the screen shows: up to 120 a second on a MacBook Pro."},
 ]
 const RESOLUTIONS: Array[Dictionary] = [
+	{"id": "30", "name": "30%", "scale": 0.3, "web": true,
+		"note": "The world drawn at 30 % of the width and height: under a tenth of the pixels, the softest."},
 	{"id": "50", "name": "50%", "scale": 0.5, "web": true,
 		"note": "The world drawn at half the width and height: a quarter of the pixels, softer."},
 	{"id": "67", "name": "67%", "scale": 0.67, "web": true,
@@ -95,7 +99,7 @@ static func offered(key: String, web := OS.has_feature("web")) -> Array:
 ## save() writes all three together, so a web player who changed any of them keeps
 ## the resolution the game had then.
 static func defaults(web := OS.has_feature("web")) -> Dictionary:
-	return {FRAME_RATE_KEY: "unlimited", RESOLUTION_KEY: "67" if web else "100", SHOW_FRAME_RATE_KEY: false}
+	return {FRAME_RATE_KEY: "unlimited", RESOLUTION_KEY: "50" if web else "100", SHOW_FRAME_RATE_KEY: false}
 
 
 ## The offered frame rate limit or resolution with this id, or {}.
