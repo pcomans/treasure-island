@@ -68,9 +68,9 @@ const START_NOTE_FONT_PX := 24
 ## The options screen's choice buttons (shadow levels, frame rate limits,
 ## resolutions) are at least this wide (px), and the one in use is filled in the
 ## headings' colour with this dark type. The resolutions, five of them, are at least
-## OPTIONS_RESOLUTION_MIN_WIDTH_PX wide instead: their row then needs no more width
-## than the frame rate row's, so the panel keeps its width and fits the page of a
-## phone held upright (720 px across, main.gd's TOUCH_LAYOUT_PX).
+## OPTIONS_RESOLUTION_MIN_WIDTH_PX wide instead, to keep the panel inside the page of
+## a phone held upright (720 px across, main.gd's TOUCH_LAYOUT_PX); the touch drive
+## test (headless_touch_drive.gd) checks that it fits there with no buttons overlapping.
 const OPTIONS_LEVEL_MIN_WIDTH_PX := 100.0
 const OPTIONS_RESOLUTION_MIN_WIDTH_PX := 80.0
 const OPTIONS_ACTIVE_TEXT_COLOR := Color(0.04, 0.07, 0.1)
