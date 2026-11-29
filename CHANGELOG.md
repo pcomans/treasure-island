@@ -6,6 +6,10 @@ Every build of the game has a number, the one in its title on the [releases page
 
 <!-- Each entry: "## Build <number> (<YYYY-MM-DD>)", then 1 to 12 lines of "- " and plain text: no links, images, HTML or entities (bare addresses are fine). tools/changelog.py checks them, and its "next" suggests the next heading. -->
 
+## Build 2630 (2026-11-29)
+
+- Driving: the chase camera no longer stutters when the frame rate is uneven.
+
 ## Build 2566 (2026-11-25)
 
 - Building 1's entrance canopy is shallower and runs on to the hall front's corners, its ends cut square with a small rounded corner, and its top dark and weathered, with a raised edge and low ribs over the piers.
