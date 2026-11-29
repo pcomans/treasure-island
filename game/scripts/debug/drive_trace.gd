@@ -414,9 +414,11 @@ func _finish_census() -> void:
 	print("DRIVE_TRACE census materials=%d inspected=%d" % [materials.size(), _census_rids.size()])
 
 
-## The probes round the vehicles (the manager, its cars, breakers, the bending
-## trees' and the driving camera's steps): one just before the manager among main's
-## children and one as its last child (kept last as cars are added).
+## The probes round the vehicles (the manager, its cars, breakers and the bending
+## trees' steps): one just before the manager among main's children and one as its
+## last child (kept last as cars are added). The driving camera's idle step runs
+## after them, at process_priority 1 (vehicle_camera.gd), so it counts in the
+## scripts' share but not in the vehicles'.
 func _wrap_vehicles(vehicles: Node) -> void:
 	if not _vehicle_probes.is_empty() or vehicles == null:
 		return

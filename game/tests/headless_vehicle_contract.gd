@@ -373,6 +373,7 @@ func _case_enter_exit() -> bool:
 	# Each tick, the frame drawn last: the chase rig's pivot straight over the car
 	# as drawn then (the rig runs after the cars), not over where the car was drawn
 	# the frame before (a frame's travel behind it).
+	# It relies on one idle frame per physics tick, which --fixed-fps 60 (tools/test.sh) gives.
 	var off_drawn := 0.0
 	var travel := 0.0
 	var drawn_before := car.visual_transform().origin
