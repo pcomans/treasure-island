@@ -117,6 +117,12 @@ var _watch_look := Vector3.ZERO
 
 func _init() -> void:
 	top_level = true
+	# After the cars' own _process (priority 0), which moves each car's visual to
+	# where it is drawn this frame, so the pivot rides over the car as drawn. Run
+	# before it, the pivot followed where the car was drawn the frame before, one
+	# frame of its travel behind, a gap that changed with every uneven frame: the
+	# car lurched nearer and farther in the view.
+	process_priority = 1
 	spring_arm = SpringArm3D.new()
 	spring_arm.name = "SpringArm3D"
 	spring_arm.margin = 0.15
