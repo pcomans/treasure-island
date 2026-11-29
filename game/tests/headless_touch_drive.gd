@@ -689,8 +689,8 @@ func _credits_and_resume(shape: String) -> bool:
 	if not _require(paused and hud.pause_panel.visible, "%s: the touch pause button did not pause before Options and Credits." % shape):
 		return false
 	# Options with the rows a touch screen (the web) gets, inside the page, every
-	# button thumb-sized and clear of the others; a finger's tap on 50 % puts it on
-	# and one on 100 % puts the full resolution back; Back to the pause menu.
+	# button thumb-sized and clear of the others; a finger's tap on 30 %, the lowest,
+	# puts it on and one on 100 % puts the full resolution back; Back to the pause menu.
 	_as_on_the_web(hud)
 	hud.options_button.pressed.emit()
 	for _frame in 2:
@@ -708,7 +708,7 @@ func _credits_and_resume(shape: String) -> bool:
 		for other: Button in buttons.slice(i + 1):
 			if not _require(not button.get_global_rect().intersects(other.get_global_rect()), "%s: Options' %s and %s overlap." % [shape, button.text, other.text]):
 				return false
-	for id: String in ["50", "100"]:
+	for id: String in ["30", "100"]:
 		_screen_tap(6, (hud.resolutions.get_node(id) as Control).get_global_rect().get_center())
 		await process_frame
 		var scale := _main.get_viewport().scaling_3d_scale
