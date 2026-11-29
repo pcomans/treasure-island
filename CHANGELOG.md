@@ -9,6 +9,7 @@ Every build of the game has a number, the one in its title on the [releases page
 ## Build 2630 (2026-11-29)
 
 - Driving: the chase camera no longer stutters when the frame rate is uneven.
+- Web: the world is drawn at 50 % by default, and Options offers 30 % as the lowest.
 
 ## Build 2566 (2026-11-25)
 
