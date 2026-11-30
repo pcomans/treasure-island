@@ -164,18 +164,77 @@ if [ "$(git rev-parse HEAD)" != "${revision}" ] || [ -n "$(git status --porcelai
 fi
 
 # Only the requested targets' outputs are replaced: a device-only run keeps an
-# earlier simulator app of this commit, and the other way round. The Xcode project
-# and DerivedData are this run's intermediates and are always made afresh.
-rm -rf "${xcode_dir}" "${derived}"
+# earlier simulator app of this commit, and the other way round. DerivedData is
+# made afresh; the Xcode project is refreshed in place (below).
+rm -rf "${derived}"
 for target in ${targets}; do
   case "${target}" in
     device) rm -rf "${archive}" ;;
     simulator) rm -rf "${simulator_app}" ;;
   esac
 done
-mkdir -p "${xcode_dir}"
-run_godot export tools/godot --headless --path . --export-release "iOS Private" "${project}"
-[ -d "${project}" ] || fail "the export wrote no ${project}"
+# Godot exports into a fresh staging folder, then its files replace the old
+# export's in build/ios/xcode, keeping what Xcode added there: its user data,
+# schemes and workspace settings (only project.pbxproj is replaced in the project).
+staging="${out}/xcode-export"
+rm -rf "${staging}"
+mkdir -p "${staging}"
+run_godot export tools/godot --headless --path . --export-release "iOS Private" "${staging}/treasure-island.xcodeproj"
+staged_project="${staging}/treasure-island.xcodeproj"
+[ -f "${staged_project}/project.pbxproj" ] || fail "the export wrote no ${staged_project}/project.pbxproj"
+
+# Godot 4.7.2 refuses an empty App Store team ID even for a project-only export
+# (editor_export_platform_apple_embedded.cpp:1675), so the preset's is the
+# placeholder UNSIGNED00. The project Xcode opens gets a real team in its place:
+# TI_IOS_TEAM_ID; else the one team already chosen in the previous project (the
+# target's DEVELOPMENT_TEAM, then its TargetAttributes); else the one team of this
+# Mac's valid Apple Development certificates (their subject's OU); else none, for
+# Xcode to ask. This changes only what Xcode shows: the command-line builds below
+# set signing themselves, and an unsigned one stays unsigned.
+one_team() { # the single valid team ID on stdin, or nothing
+  local teams
+  teams="$(grep -E '^[A-Z0-9]{10}$' | grep -vx UNSIGNED00 | sort -u || true)"
+  if [ "$(printf '%s\n' "${teams}" | grep -c .)" -eq 1 ]; then printf '%s' "${teams}"; fi
+}
+prior_team() {
+  local pbx="${project}/project.pbxproj" team=""
+  [ -f "${pbx}" ] || return 0
+  team="$(sed -n 's/^[[:space:]]*DEVELOPMENT_TEAM = "\{0,1\}\([A-Z0-9]*\)"\{0,1\};$/\1/p' "${pbx}" | one_team)"
+  [ -n "${team}" ] || team="$(sed -n 's/^[[:space:]]*DevelopmentTeam = "\{0,1\}\([A-Z0-9]*\)"\{0,1\};$/\1/p' "${pbx}" | one_team)"
+  printf '%s' "${team}"
+}
+certificate_team() {
+  local hash
+  for hash in $(security find-identity -v -p codesigning 2>/dev/null | awk '/"Apple Development: /{print $2}'); do
+    security find-certificate -a -Z -p -c "Apple Development:" 2>/dev/null \
+      | awk -v h="${hash}" '/^SHA-1 hash:/ {on = ($3 == h)} on && /BEGIN CERTIFICATE/, /END CERTIFICATE/' \
+      | openssl x509 -noout -subject 2>/dev/null \
+      | sed -n 's/.*OU *= *\([A-Z0-9]\{10\}\).*/\1/p' || true
+  done | one_team
+}
+xcode_team="${team}"
+[ -n "${xcode_team}" ] || xcode_team="$(prior_team)"
+[ -n "${xcode_team}" ] || xcode_team="$(certificate_team)"
+sed -E -i '' "s/(DEVELOPMENT_TEAM|DevelopmentTeam) = \"?UNSIGNED00\"?;/\1 = \"${xcode_team}\";/" "${staged_project}/project.pbxproj"
+! grep -q UNSIGNED00 "${staged_project}/project.pbxproj" || fail "${staged_project}/project.pbxproj still names the placeholder team UNSIGNED00"
+echo "tools/build-ios.sh: Xcode project team: ${xcode_team:-none (Xcode asks)}"
+
+if [ -d "${project}" ]; then
+  find "${xcode_dir}" -mindepth 1 -maxdepth 1 ! -name treasure-island.xcodeproj -exec rm -rf {} +
+else
+  rm -rf "${xcode_dir}"
+  mkdir -p "${project}"
+fi
+# Files of the export's project that Xcode's copy lacks, then the new project.pbxproj.
+(cd "${staged_project}" && find . -type f) | while IFS= read -r file; do
+  if [ ! -e "${project}/${file}" ]; then
+    mkdir -p "$(dirname "${project}/${file}")"
+    cp "${staged_project}/${file}" "${project}/${file}"
+  fi
+done
+cp "${staged_project}/project.pbxproj" "${project}/project.pbxproj"
+find "${staging}" -mindepth 1 -maxdepth 1 ! -name treasure-island.xcodeproj -exec mv {} "${xcode_dir}/" \;
+rm -rf "${staging}"
 pck="$(find "${xcode_dir}" -name '*.pck' -not -path '*.xcodeproj/*')"
 [ "$(printf '%s\n' "${pck}" | grep -c .)" -eq 1 ] || fail "expected one .pck in ${xcode_dir}, found: ${pck:-none}"
 # Run from an empty folder so Godot sees only the pack, not the source project.

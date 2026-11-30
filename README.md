@@ -338,6 +338,17 @@ the Xcode project (`ERR_FAIL_COND` in
 release). No build signs with it: unsigned builds sign nothing, signed builds take
 `TI_IOS_TEAM_ID`.
 
+The Xcode project in `build/ios/xcode` is for opening in Xcode too: it signs
+automatically with the Apple Development identity (the preset's
+`application/code_sign_identity_debug` and `_release`). The script puts a real team
+in place of the placeholder: `TI_IOS_TEAM_ID`, else the one team already chosen in
+the previous project's target, else the one team of this Mac's valid Apple
+Development certificates, else none, and Xcode asks. It exports into a staging
+folder and replaces the old export's files, keeping what Xcode added to the project
+(its user data, schemes and workspace settings); only `project.pbxproj` is
+replaced. The project's team never makes a command-line build signed: only
+`TI_IOS_TEAM_ID` does.
+
 The preset leaves out the increased-memory-limit entitlement, which needs that
 capability on the app's ID at Apple. The native build's memory, frame rate and
 rendering on iPhone and iPad are unmeasured.
