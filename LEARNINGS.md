@@ -1589,3 +1589,7 @@ In the 2026-11-26 modeller trial in the [model shootout notes](discovery/MODEL_S
 ## Check cleanup candidates by opening their images, not by their names
 
 In the dev box cleanup of 2026-11-26 (regenerable build outputs, caches, old captures and duplicate sandbox copies; about 36 GB freed), an inventory that sorted folders by their names and paths listed capture folders as old captures, and missed that some of them also held reference imagery or the owner's video frames. Opening the images showed it, and those folders were kept. The cause is known: a folder's name says what it was made for, not everything later saved into it. Before deleting a capture or output folder, list its image and video files and open a sample from each subfolder; keep any folder that holds reference photos, owner photos or video frames, and leave the private reference and eval sets out of every cleanup.
+
+## Check cloud opacity in the Mobile sky pass
+
+On the iPhone 17 Pro the daylight clouds had yellow and black undersides. A sky-only capture with Forward Mobile on an M1 Pro reproduced them. Godot 4.7.2 stores its Mobile half-resolution sky in RGB10_A2. It halves RGB when writing, then doubles all four channels when sampling, so the two-bit alpha can exceed one. Keep continuous opacity in an RGB channel and compare the same cloud view on Mobile and Forward+ when changing this pass.

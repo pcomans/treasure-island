@@ -373,11 +373,28 @@ void sky() {
 
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	if (AT_HALF_RES_PASS) {
+#if CURRENT_RENDERER == RENDERER_MOBILE
+		// Mobile's half-res target is RGB10_A2: it writes RGB * 0.5 but not alpha
+		// and reads the whole vec4 / 0.5, so HALF_RES_COLOR.a is 2-bit and can top
+		// 1. The march is linear in its two lights, so march unit red (sun) and
+		// green (sky) and keep the weights and opacity in RGB. The sun weight
+		// reaches ~5.8 toward the sun (phase), past the 2.0 that survives the
+		// halving, so it goes in as w / (1 + w).
+		vec4 weights = march_clouds(dir, sun, vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), drift, AT_CUBEMAP_PASS ? REFLECTION_STEPS : MARCH_STEPS, AT_CUBEMAP_PASS ? 0.5 : 0.5 + (pixel_noise(FRAGCOORD.xy) - 0.5) * march_jitter);
+		COLOR = vec3(weights.r / (1.0 + weights.r), weights.g, weights.a);
+#else
 		vec4 clouds = march_clouds(dir, sun, cloud_sun, sky_light, drift, AT_CUBEMAP_PASS ? REFLECTION_STEPS : MARCH_STEPS, AT_CUBEMAP_PASS ? 0.5 : 0.5 + (pixel_noise(FRAGCOORD.xy) - 0.5) * march_jitter);
 		COLOR = clouds.rgb;
 		ALPHA = clouds.a;
+#endif
 	} else {
+#if CURRENT_RENDERER == RENDERER_MOBILE
+		vec3 weights = HALF_RES_COLOR.rgb;
+		float direct = weights.r / max(1.0 - weights.r, 1e-3);
+		vec4 clouds = vec4(cloud_sun * direct + sky_light * weights.g, clamp(weights.b, 0.0, 1.0));
+#else
 		vec4 clouds = HALF_RES_COLOR;
+#endif
 #else
 	{
 		vec4 clouds = march_clouds(dir, sun, cloud_sun, sky_light, drift, AT_CUBEMAP_PASS ? REFLECTION_STEPS : MARCH_STEPS, 0.5);
