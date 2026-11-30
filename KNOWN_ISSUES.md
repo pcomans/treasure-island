@@ -31,8 +31,8 @@ Coordinates are world x, z in metres (z points south), as in `generated/world/`.
 
 ## Grass and small stones (`game/scripts/world/ground_dressing.gd`)
 
-- The web build draws none: the dressing runs only on Forward+.
-- No Metal run yet: every frame time so far is the Linux Radeon 780M. `medium` is the default until a Mac test says otherwise.
+- It draws on Forward+ (desktop) and Forward Mobile (the native iPhone and iPad build), with the same captures, rules and `medium` default; the web's Compatibility renderer draws none.
+- On the Mac’s Forward Mobile renderer (Metal, M1 Pro), the HDR captures retained a lawn at 4.125 m, gravel at 4.5 m with a signed stone density of -0.14, and mulch within 3 mm of its 4.346 m height. A crossing kerb cleared the mask on all three surfaces. The published frame times below are from the Linux Radeon 780M.
 - On the rubble mound the broken pieces only stand from about 12 m out, where they break its outline; nearer, its texture carries it alone, since faceted pieces read as pits or lumps beside it (visual review, 2026-11-07).
 - A stone's contact shadow is a skirt on the stone's own mesh, not darkening in the ground shader, because the yard surfaces it lies on have no ground shader of their own to darken.
 - Ground that grows nothing near the camera still pays for its tufts' vertices (about 2.3 ms on the Radeon 780M at `high` over the bare sand pad at x 328, z 383): cells can't tell what the capture holds without a read back.
@@ -42,9 +42,9 @@ Coordinates are world x, z in metres (z points south), as in `generated/world/`.
 
 ## Wood-chip mulch (`game/scripts/world/mulch_ground.gd`, `mulch.gdshader`, 2026-11-17)
 
-Every wood-mulch surface draws one shared chip tile (`tools/bake_mulch_chips.mjs`), graded per kind from its dated photos: the park outside Isle House's beds and basin, the park beds of Cityside, Garden Walk, Maceo May and the 9th Street lot strip, the Mersea promenade's bark, and the street planting strips, whose material the street trees' pits share. On desktop the ground dressing adds loose chips near the camera. What isn't there yet or is inferred:
+Every wood-mulch surface draws one shared chip tile (`tools/bake_mulch_chips.mjs`), graded per kind from its dated photos: the park outside Isle House's beds and basin, the park beds of Cityside, Garden Walk, Maceo May and the 9th Street lot strip, the Mersea promenade's bark, and the street planting strips, whose material the street trees' pits share. On desktop and in the native iPhone and iPad build the ground dressing adds loose chips near the camera. What isn't there yet or is inferred:
 
-- The loose chips are desktop only. The web build draws the mulch without them (the ground dressing runs only on Forward+), and the tree pits get none on desktop either: their meshes are street detail, which the dressing's captures don't copy.
+- The web build draws the mulch without loose chips (its Compatibility renderer draws no ground dressing), and the tree pits get none anywhere: their meshes are street detail, which the dressing's captures don't copy.
 - The loose chips are flat-shaded slivers, with no texture or relief of their own, so at 2 to 3 m they read as cut-outs.
 - Loose chips stop within about 5 cm (half a texel of the chips capture, 1024 px over 96 m) of a kerb, path or the land drawn over a bed's edge. Where other ground lies within a millimetre under a bed (about 0.1 % of the beds' sample points in the 2026-11-16 world), the chips there go too.
 - On desktop the chips capture costs about 0.3 ms on the GPU each time it renders, once every 22 m the camera travels with a bed within 48 m.

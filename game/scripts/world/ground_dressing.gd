@@ -38,8 +38,8 @@ extends Node3D
 ## cells change. Levels in LEVELS trade density for cost.
 ##
 ## No collision and no shadows. Everything here is drawn on its own render layer, so
-## reflection probes skip it. Runs only on Forward+ (not the web's Compatibility
-## renderer) and not headless.
+## reflection probes skip it. Runs on Forward+ and Forward Mobile (RENDERERS), not on
+## the web's Compatibility renderer and not headless.
 
 const GROUND_COVER := preload("res://game/scripts/world/ground_cover.gd")
 const MULCH_GROUND := preload("res://game/scripts/world/mulch_ground.gd")
@@ -52,6 +52,10 @@ const YARD_SHADER_PATH := "res://game/resources/materials/world/ground_cover/gro
 ## The world's parts (WorldLoader's) whose meshes the captures copy, each with whether
 ## it is ground (a building is not).
 const CAPTURED_PARTS := {"ground_and_areas": true, "roads_and_paths": true, "buildings": false}
+
+## The renderers that draw it: those whose captures keep metres and negatives as
+## written (_make_viewport()). The Compatibility renderer draws none.
+const RENDERERS := ["forward_plus", "mobile"]
 
 const DENSITY_SETTING := "treasure_island/ground_dressing/density"
 const DENSITY_FLAG := "--ground-dressing"
@@ -226,7 +230,7 @@ var _chip_occluders := 0
 ## The level this run draws, OFF where it isn't drawn at all: the flag on the
 ## command line, else the project setting.
 static func run_level() -> String:
-	if DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_method() != "forward_plus":
+	if DisplayServer.get_name() == "headless" or not RENDERERS.has(RenderingServer.get_current_rendering_method()):
 		return OFF
 	var choice := density_choice(OS.get_cmdline_user_args(), ProjectSettings.get_setting(DENSITY_SETTING, OFF))
 	if not choice.ok:
@@ -932,7 +936,12 @@ func _make_viewport(viewport_name: String, pixels: int, window_m: float = WINDOW
 	viewport.size = Vector2i(pixels, pixels)
 	viewport.own_world_3d = true
 	viewport.transparent_bg = true
-	# Linear half floats: metres survive, and no sRGB curve touches them.
+	# Linear half floats: metres and negatives survive, and no sRGB curve touches them.
+	# Forward+ and Forward Mobile alike (Godot 4.7.2): HDR 2D gives the 3D buffer and
+	# the target RGBA16F with a luminance multiplier of 1, where Mobile otherwise keeps
+	# RGB10_A2 holding 0 to 2, and the linear tonemap passes colour on unclamped
+	# without sRGB or debanding. Mobile may carry ALBEDO in 16-bit floats, no coarser
+	# than the target.
 	viewport.use_hdr_2d = true
 	viewport.msaa_3d = Viewport.MSAA_DISABLED
 	viewport.positional_shadow_atlas_size = 0

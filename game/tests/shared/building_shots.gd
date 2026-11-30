@@ -1013,7 +1013,7 @@ func _apply_dressing(view: Dictionary) -> String:
 		return ""
 	var dressing := _h.main.ground_dressing
 	if dressing == null:
-		return "this run draws no ground dressing (Forward+ only, and not at --ground-dressing off)"
+		return "ground dressing needs Forward+ or Forward Mobile and a density above off"
 	if view.has("dressing"):
 		var level := str(view.dressing)
 		if level != dressing.OFF and not dressing.LEVELS.has(level):
