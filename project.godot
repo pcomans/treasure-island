@@ -14,6 +14,9 @@
 ; 256 MiB of WebGL textures. A probe left without a slot gets no reflection, and
 ; engine errors every frame; game/tests/headless_gameplay_contract.gd fails when
 ; the world has more probes than the web has slots. Desktop builds keep the default.
+; An iPhone or iPad turns the game with the device, upright or sideways
+; (display/window/handheld/orientation.ios 6, Sensor), as the web build fills
+; either shape; every other platform keeps the default.
 config_version=5
 
 [application]
@@ -40,6 +43,7 @@ window/size/window_width_override=1280
 window/size/window_height_override=800
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/handheld/orientation.ios=6
 
 [editor_plugins]
 

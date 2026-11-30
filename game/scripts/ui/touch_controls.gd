@@ -95,13 +95,7 @@ func _make_button(button: SelgeselVirtualButton, action: String, icon: String) -
 
 func _layout() -> void:
 	_release_all()
-	_safe_rect = Rect2(Vector2.ZERO, size)
-	if OS.has_feature("web"):
-		var insets: Array = JSON.parse_string(str(JavaScriptBridge.eval("JSON.stringify(['left','top','right','bottom'].map(side=>parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-'+side))||0).concat([innerWidth,innerHeight]))")))
-		var css_scale := size / Vector2(float(insets[4]), float(insets[5]))
-		var start := Vector2(float(insets[0]), float(insets[1])) * css_scale
-		var end := Vector2(float(insets[2]), float(insets[3])) * css_scale
-		_safe_rect = Rect2(start, size - start - end)
+	_safe_rect = measure_safe_area()
 	_pause_center = Vector2(_safe_rect.end.x - PAUSE_INSET_PX, _safe_rect.position.y + PAUSE_INSET_PX)
 	_move_stick.size = Vector2(220, 220)
 	_move_stick.position = Vector2(_safe_rect.position.x + STICK_INSET_PX.x, _safe_rect.end.y - STICK_INSET_PX.y - _move_stick.size.y)
@@ -114,10 +108,40 @@ func _layout() -> void:
 	use_button.position = _buttons[0].position - Vector2(0, 144)
 	queue_redraw()
 
-## The screen less the browser's safe-area insets (a notch, the home bar), in
+## The screen less its safe-area insets (a notch, the camera, the home bar), in
 ## viewport pixels, as the controls are laid out in it.
 func safe_area() -> Rect2:
 	return _safe_rect
+
+## The safe area the platform reports now, in the controls' pixels: in a browser
+## from the page's CSS px (game/web/shell.html's --safe-*); on an iPhone or iPad
+## from the game view's pixels (DisplayServer's safe area is relative to the view,
+## and the window is the view, so a resized iPad window and each turn of the
+## device are measured as they are); elsewhere the whole of the controls.
+func measure_safe_area() -> Rect2:
+	if OS.has_feature("web"):
+		var css: Array = JSON.parse_string(str(JavaScriptBridge.eval("JSON.stringify(['left','top','right','bottom'].map(side=>parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-'+side))||0).concat([innerWidth,innerHeight]))")))
+		var page := Vector2(float(css[4]), float(css[5]))
+		var start := Vector2(float(css[0]), float(css[1]))
+		return to_controls(size, page, Rect2(start, page - start - Vector2(float(css[2]), float(css[3]))))
+	if OS.has_feature("ios"):
+		return to_controls(size, Vector2(DisplayServer.window_get_size()), Rect2(DisplayServer.get_display_safe_area()))
+	return Rect2(Vector2.ZERO, size)
+
+## A safe rect in a window's pixels (window_px) as the same rect in the controls'
+## pixels (controls_size, which fill the window: the view stretched with
+## "expand"). The rect is clipped to the window. While a turn or a resize passes
+## through a window with no size, or the rect leaves no area in the window, the
+## whole of the controls: the next resize lays them out again.
+static func to_controls(controls_size: Vector2, window_px: Vector2, safe_px: Rect2) -> Rect2:
+	var whole := Rect2(Vector2.ZERO, controls_size)
+	if window_px.x <= 0.0 or window_px.y <= 0.0:
+		return whole
+	var safe := safe_px.intersection(Rect2(Vector2.ZERO, window_px))
+	if not safe.has_area():
+		return whole
+	var scale := controls_size / window_px
+	return Rect2(safe.position * scale, safe.size * scale)
 
 func set_gameplay_active(active: bool) -> void:
 	_release_all()
@@ -152,6 +176,10 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if not _active:
 		return
+	# iOS can report a turn's new safe area after the resize that laid the controls
+	# out: lay them out again once it does.
+	if OS.has_feature("ios") and not measure_safe_area().is_equal_approx(_safe_rect):
+		_layout()
 	if player != null:
 		player.touch_input_vector = get_movement_vector()
 	if camera_rig != null:

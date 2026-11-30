@@ -9,7 +9,7 @@
 #
 # Without --headless, renders on the GPU through a private headless Weston
 # compositor. Under xvfb Godot silently falls back to llvmpipe (CPU), so xvfb
-# is not used.
+# is not used. On macOS it renders on the Mac's own screen instead (below).
 #
 # Sound: every run here uses Godot's Dummy audio driver (it still mixes, so
 # players and buses work, but nothing is heard), unless the command names an
@@ -31,12 +31,18 @@ for arg in "$@"; do
   [ "${arg}" = "--" ] && break
   engine_args+=("${arg}")
 done
-has_flag() { local flag; for flag in "${engine_args[@]}"; do [ "${flag}" = "$1" ] && return 0; done; return 1; }
+has_flag() { local flag; for flag in ${engine_args[@]+"${engine_args[@]}"}; do [ "${flag}" = "$1" ] && return 0; done; return 1; }
 audio=()
 has_flag --audio-driver || audio=(--audio-driver Dummy)
 
+# ${audio[@]+...}: macOS's bash 3.2 calls an empty array unbound under set -u.
 if has_flag --headless; then
-  exec "${bin}" "${audio[@]}" "$@"
+  exec "${bin}" ${audio[@]+"${audio[@]}"} "$@"
+fi
+# On a Mac (GODOT_BIN, the macOS editor) a rendering run draws on the Mac's own
+# screen and GPU with Godot's default driver: no Weston, no Linux driver flags.
+if [ "$(uname -s)" = Darwin ]; then
+  exec "${bin}" ${audio[@]+"${audio[@]}"} "$@"
 fi
 
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/xdg-$(id -u)}"

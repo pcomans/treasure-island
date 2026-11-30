@@ -145,7 +145,8 @@ dependencies (`.devcontainer/post-create.sh`). Log in to Codex with
 Container starts delete `/tmp` content unused for 7 days (`tools/clean-tmp.sh`).
 
 Always start Godot through `tools/godot`. It picks the project's Godot and, for
-anything that renders, a headless display on the GPU:
+anything that renders, a headless display on the GPU (on a Mac, where `GODOT_BIN`
+names the macOS editor, the Mac's own screen):
 
 ```sh
 tools/godot --headless --path . --import                       # after a fresh clone
@@ -258,6 +259,88 @@ island's load and the reflections add a smaller, dimmer note, as on a first laun
 they also compile shaders; a run that builds the island from the generated sources
 shows **Building the island…** first. [KNOWN_ISSUES](KNOWN_ISSUES.md) lists what
 the loading screen can't show.
+
+### Build for iPhone and iPad
+
+A native iOS build is made locally on a Mac, never in CI or the devcontainer. It
+needs Xcode, the Godot 4.7.2 macOS editor and its 4.7.2 export templates (which
+include `ios.zip`; Editor → Manage Export Templates; a self-contained editor keeps
+them in `editor_data` beside its `Godot.app`), from a committed checkout. The
+script doesn't look for the templates itself; Godot's exporter does:
+
+```sh
+export GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot
+tools/build-ios.sh              # the device archive alone, as:
+tools/build-ios.sh device       # -> build/ios/treasure-island-<commit>.xcarchive (unsigned)
+tools/build-ios.sh simulator    # -> build/ios/treasure-island-simulator-<commit>.app
+tools/build-ios.sh both         # both, the device archive first
+TI_IOS_TEAM_ID=<team> tools/build-ios.sh device   # the archive signed for that team
+```
+
+The device archive needs only Godot's stock iOS template and no simulator runtime.
+A simulator build needs Godot's library for the Mac's simulator architecture: arm64
+on Apple Silicon, whose simulators run arm64 only. The stock 4.7.2 template's
+simulator slice is named `ios-arm64_x86_64-simulator` but holds x86_64 alone
+(`lipo -archs`), so on Apple Silicon build the arm64 iOS Simulator library from
+Godot 4.7.2 stable's source and pass its absolute path:
+
+```sh
+# in the Godot 4.7.2-stable source tree
+scons -j8 platform=ios target=template_release simulator=yes arch=arm64 vulkan=no metal=no opengl3=yes debug_symbols=no lto=none
+# back in this checkout
+TI_IOS_SIMULATOR_LIB=/absolute/path/to/libgodot.a tools/build-ios.sh simulator
+```
+
+The script checks that the library holds arm64 objects for the iOS Simulator (Mach-O
+platform 7), merges its arm64 into the exported project's copy of the simulator
+slice, keeping the x86_64 there, and builds the simulator app for the Mac's
+architecture alone (`ARCHS`, `VALID_ARCHS`). The installed templates and the device
+slice are never changed. Without `TI_IOS_SIMULATOR_LIB` a simulator build uses the
+stock slice when it holds the Mac's architecture, and otherwise stops, before the
+simulator's `xcodebuild`, with these instructions. In `both` the device archive is
+built and checked first, so a wrong simulator library or a failed simulator build
+leaves it in place, and `tools/build-ios.sh simulator` then builds the simulator app
+alone; a `simulator` run checks the library before the bake. A `device` run ignores
+`TI_IOS_SIMULATOR_LIB`.
+
+It imports the project, bakes the native static world the desktop builds load
+(the "iOS Private" preset carries the `prebuilt_native_world` feature) with
+`tools/prebuild-static-world.sh native`, which renders Forward+ on Metal on a Mac
+and on Vulkan under Linux, exports the preset as an Xcode project in `build/ios/xcode`,
+checks its pack with the content audit and build stamp as the desktop builds do,
+then builds with `xcodebuild` and checks that each app carries that pack. On a Mac
+`tools/godot` runs a rendering run such as the bake on the Mac's own screen (it opens
+a window) instead of the Linux Weston display; the rest runs headless. A one-target run replaces only that
+target's output. It installs and launches nothing.
+
+Signing:
+
+- **Unsigned** (the default): the device archive is built with code signing off.
+  It installs on no device until it is signed; it shows the build compiles and
+  holds the right pack.
+- **Signed** (`TI_IOS_TEAM_ID`, the Apple team's 10-character ID): Xcode's automatic
+  signing with the Apple Development certificate and a provisioning profile
+  already on this Mac. The script never passes `-allowProvisioningUpdates`, so it
+  never registers the app or a device with Apple or creates a profile; without a
+  matching profile `xcodebuild` stops and says so. The bundle identifier is
+  `app.vercel.grandtreasureisland.ios`. A signed archive's app can then be put on a
+  connected device registered in that profile with
+  `xcrun devicectl device install app --device <device> <app>`, where `<app>` is the
+  one `.app` in the archive's `Products/Applications` (the script names it).
+- **Simulator**: ad-hoc signed ("Sign to Run Locally"), no Apple account. Install
+  it with `xcrun simctl install booted build/ios/treasure-island-simulator-<commit>.app`
+  and start it with `xcrun simctl launch booted app.vercel.grandtreasureisland.ios`.
+
+The preset's App Store team ID is the placeholder `UNSIGNED00`: Godot 4.7.2's
+exporter refuses an empty `application/app_store_team_id` even when it writes only
+the Xcode project (`ERR_FAIL_COND` in
+`editor/export/editor_export_platform_apple_embedded.cpp`, line 1675 of the 4.7.2
+release). No build signs with it: unsigned builds sign nothing, signed builds take
+`TI_IOS_TEAM_ID`.
+
+The preset leaves out the increased-memory-limit entitlement, which needs that
+capability on the app's ID at Apple. The native build's memory, frame rate and
+rendering on iPhone and iPad are unmeasured.
 
 ### Where the builds go
 

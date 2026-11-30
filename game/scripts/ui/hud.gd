@@ -70,6 +70,18 @@ const START_NOTE_FONT_PX := 24
 ## headings' colour with this dark type.
 const OPTIONS_LEVEL_MIN_WIDTH_PX := 100.0
 const OPTIONS_ACTIVE_TEXT_COLOR := Color(0.04, 0.07, 0.1)
+## On a native touch screen (the app on an iPhone or iPad, which has the shadow row
+## the web build lacks) whose safe area is shorter than OPTIONS_FULL_TOUCH_HEIGHT_PX,
+## the options screen closes up (_fit_options): at its usual spacing with every row
+## thumb-sized the panel measured 790 px tall, so it gets 10 px of margin over that.
+## On a phone on its side the HUD's short side is 720 px (main.gd's
+## TOUCH_LAYOUT_PX), less the safe area's insets. Its rows are then this far apart
+## (px), the Time of day and Sound headings no taller than the Graphics one and the
+## panel's top and bottom padding this (px); every row, choice and button stays.
+## The web build, with no shadow row, keeps its usual layout at any shape.
+const OPTIONS_FULL_TOUCH_HEIGHT_PX := 800.0
+const OPTIONS_COMPACT_SEPARATION_PX := 4
+const OPTIONS_COMPACT_PADDING_PX := Vector2(10.0, 12.0)
 ## The keyboard focus ring on a choice button and the start prompt's Play button:
 ## this wide (px), on the button's own shape, in the dark type's colour on a blue
 ## fill and the headings' blue on any other, so it shows on either.
@@ -125,7 +137,10 @@ const DAYLIGHT_MARK_PX := Vector2(2.0, 22.0)
 ## volume and mute. Each section after the first stands as far below the one before.
 ## A solid panel over the dimmed game, which shows a change at once.
 @onready var options_screen: Control = $OptionsScreen
+@onready var options_center: CenterContainer = $OptionsScreen/Center
 @onready var options_panel: PanelContainer = $OptionsScreen/Center/OptionsPanel
+@onready var options_layout: VBoxContainer = $OptionsScreen/Center/OptionsPanel/OptionsLayout
+@onready var sound_heading: Label = $OptionsScreen/Center/OptionsPanel/OptionsLayout/SoundHeading
 @onready var graphics_heading: Label = $OptionsScreen/Center/OptionsPanel/OptionsLayout/GraphicsHeading
 @onready var shadow_row: HBoxContainer = $OptionsScreen/Center/OptionsPanel/OptionsLayout/ShadowRow
 @onready var shadow_levels: HBoxContainer = $OptionsScreen/Center/OptionsPanel/OptionsLayout/ShadowRow/ShadowLevels
@@ -241,6 +256,13 @@ var _daylight_date := []
 ## and leaving, cleared when it is hidden or leaves the tree): its grabber's icon
 ## (_time_grabber_icon).
 var _time_slider_hovered := false
+## The options screen's usual spacing, as the scene has it, and its closed-up
+## panel (_fit_options); the safe area it was last fitted to.
+var _options_separation := 0
+var _options_heading_heights := {}
+var _options_box: StyleBox
+var _options_compact_box: StyleBox
+var _options_fitted_safe := Rect2()
 
 
 func _ready() -> void:
@@ -295,6 +317,16 @@ func _ready() -> void:
 	_fit_load_icon()
 	resized.connect(_fit_credits)
 	_fit_credits()
+	_options_separation = options_layout.get_theme_constant("separation")
+	for heading: Label in [time_heading, sound_heading]:
+		_options_heading_heights[heading] = heading.custom_minimum_size.y
+	_options_box = options_panel.get_theme_stylebox("panel")
+	_options_compact_box = _options_box.duplicate() as StyleBox
+	_options_compact_box.content_margin_top = OPTIONS_COMPACT_PADDING_PX.x
+	_options_compact_box.content_margin_bottom = OPTIONS_COMPACT_PADDING_PX.y
+	resized.connect(func() -> void:
+		if options_screen.visible:
+			_fit_options())
 
 
 ## The chest on the loading screen is a quarter of the screen's shorter side, at
@@ -313,6 +345,9 @@ func _process(delta: float) -> void:
 		debug_text.text = _evidence.debug_text()
 	if options_screen.visible:
 		_show_time()
+		# iOS can report a turn's new safe area after the resize (touch_controls.gd).
+		if OS.has_feature("ios") and not _options_safe_area().is_equal_approx(_options_fitted_safe):
+			_fit_options()
 	if frame_rate_label.visible:
 		_show_frame_rate()
 
@@ -546,8 +581,39 @@ func show_options() -> void:
 	pause_panel.hide()
 	_show_time(true)
 	options_screen.show()
+	_fit_options()
 	var on := _shadow_group.get_pressed_button()
 	(on if on != null and shadow_row.visible else sound_volume).grab_focus(_pointer_last)
+
+
+## The options screen centred in the safe area (on a touch screen clear of a notch
+## and the home bar; elsewhere the whole screen), closed up on a native touch
+## screen, where the shadow row shows, whose safe area is shorter than
+## OPTIONS_FULL_TOUCH_HEIGHT_PX (OPTIONS_COMPACT_SEPARATION_PX), and at its usual
+## spacing otherwise, the web build's touch layout included. Decided by the safe
+## area's height against the panel's measured full height, not by measuring the
+## panel here, whose minimum size is not settled until its containers have laid it out.
+func _fit_options() -> void:
+	var safe := _options_safe_area()
+	_options_fitted_safe = safe
+	options_center.offset_left = safe.position.x
+	options_center.offset_top = safe.position.y
+	options_center.offset_right = safe.end.x - size.x
+	options_center.offset_bottom = safe.end.y - size.y
+	var compact := _touch and shadow_row.visible and safe.size.y < OPTIONS_FULL_TOUCH_HEIGHT_PX
+	options_layout.add_theme_constant_override("separation", OPTIONS_COMPACT_SEPARATION_PX if compact else _options_separation)
+	for heading: Label in _options_heading_heights:
+		heading.custom_minimum_size.y = graphics_heading.custom_minimum_size.y if compact else float(_options_heading_heights[heading])
+	options_panel.add_theme_stylebox_override("panel", _options_compact_box if compact else _options_box)
+
+
+## The screen's safe area in the HUD's pixels: on a touch screen as its controls
+## measure it (touch_controls.gd), elsewhere the whole screen.
+func _options_safe_area() -> Rect2:
+	var touch := get_node_or_null("TouchControls") as TouchControls
+	if _touch and touch != null:
+		return touch.measure_safe_area()
+	return Rect2(Vector2.ZERO, size)
 
 
 func hide_options() -> void:
@@ -629,6 +695,9 @@ static func frame_rate_touch_position(safe: Rect2, label_size: Vector2) -> Vecto
 ## with its id.
 func _fill_choices(row: HBoxContainer, group: ButtonGroup, choices: Array, chosen: Callable) -> void:
 	for child: Node in row.get_children():
+		# Out of the group at once: freed only at the frame's end, a pressed old
+		# button would still be the group's pressed one (show_options focuses it).
+		(child as BaseButton).button_group = null
 		row.remove_child(child)
 		child.queue_free()
 	for choice: Dictionary in choices:

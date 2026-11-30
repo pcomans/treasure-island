@@ -1,10 +1,17 @@
 extends SceneTree
-## The browser's touch controls on their own (game/scripts/ui/touch_controls.gd and
-## the vendored widgets under it), laid out as main.gd lays out a phone's screen (its
-## short side GameMain.TOUCH_LAYOUT_PX): an iPhone 16 Pro's 402 x 874 CSS px held
-## upright, then sideways. Every point a check touches comes from where the controls
-## are laid out (describe() and their rects), never a pixel pinned to one screen. At
-## each shape:
+## The touch controls on their own (game/scripts/ui/touch_controls.gd and the
+## vendored widgets under it), as a touch browser and the iPhone and iPad app use
+## them, laid out as main.gd lays out a touch screen (its short side
+## GameMain.TOUCH_LAYOUT_PX): an iPhone 16 Pro's screen held upright, then sideways,
+## then a 13-inch iPad Pro's the same, each window and safe area given in the view's
+## pixels as iOS reports them (DeviceControls). At each shape the safe area the
+## controls lay out in is the one worked out from the device's insets in points,
+## and the stick, RISE, RUN, the use button's place and the pause button lie inside
+## it. Before them, TouchControls.to_controls clips a safe rect past the window and
+## gives the whole of the controls for a window with no size or a rect with no area.
+## Every point a check touches
+## comes from where the controls are laid out (describe() and their rects), never a
+## pixel pinned to one screen. At each shape:
 ##   - the stick keeps its analog strength; RISE and the stick held together let go
 ##     apart; a look finger's turn comes from its own positions, not a browser's
 ##     relative value polluted by another finger, and a new look finger starts fresh;
@@ -37,8 +44,14 @@ extends SceneTree
 
 const TOUCH := preload("res://game/scripts/ui/touch_controls.gd")
 const USE := preload("res://game/scripts/ui/touch_use_button.gd")
-## An iPhone 16 Pro's screen in CSS px, held upright.
-const PHONE := Vector2(402, 874)
+## Each device's screen held upright in points, its pixels a point, and its
+## safe-area insets upright and sideways in points, each [left and top, right and
+## bottom]: an iPhone 16 Pro's notch and home bar, and a 13-inch iPad Pro's status
+## bar and home bar.
+const DEVICES := {
+	"iPhone": {"screen": Vector2(402, 874), "scale": 3.0, "upright": [Vector2(0, 62), Vector2(0, 34)], "sideways": [Vector2(62, 0), Vector2(62, 21)]},
+	"iPad": {"screen": Vector2(1032, 1376), "scale": 2.0, "upright": [Vector2(0, 24), Vector2(0, 20)], "sideways": [Vector2(0, 24), Vector2(0, 20)]},
+}
 ## The upstream look: degrees a logical pixel (mobile_controls.gd sensitivity).
 const DEGREES_PER_PX := 0.1
 ## The look-anywhere grid: this many columns and rows of points over the screen;
@@ -55,24 +68,51 @@ var _pauses := 0
 var _looked := 0
 
 
+## The touch controls in an iPhone or iPad app's view: its window and safe area in
+## the view's pixels, as iOS reports them, set by the test.
+class DeviceControls extends TouchControls:
+	var window_px := Vector2.ZERO
+	var safe_px := Rect2()
+
+	func measure_safe_area() -> Rect2:
+		return to_controls(size, window_px, safe_px)
+
+
 func _initialize() -> void:
 	call_deferred("_run")
 
 
 func _run() -> void:
-	var controls := TOUCH.new()
+	if not _conversion_guards():
+		return
+	var controls := DeviceControls.new()
 	root.add_child(controls)
 	controls.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	controls.pause_requested.connect(func() -> void: _pauses += 1)
-	var short := float(GameMain.TOUCH_LAYOUT_PX)
-	var long := short * PHONE.y / PHONE.x
-	var shapes := {"upright": Vector2(short, long), "sideways": Vector2(long, short)}
+	var shapes := {}
 	controls.set_gameplay_active(true)
-	for shape: String in shapes:
-		controls.size = shapes[shape]
-		controls.use_button.set_mode(USE.Mode.HIDDEN)
-		if not await _shape(controls, shape):
-			return
+	for device: String in DEVICES:
+		var spec: Dictionary = DEVICES[device]
+		for turn: String in ["upright", "sideways"]:
+			var shape := "%s %s" % [device, turn]
+			var points: Vector2 = spec.screen if turn == "upright" else Vector2(spec.screen.y, spec.screen.x)
+			var start: Vector2 = spec[turn][0]
+			var end: Vector2 = spec[turn][1]
+			# The view's window and safe area in pixels, set before the new size lays
+			# the controls out.
+			controls.window_px = points * spec.scale
+			controls.safe_px = Rect2(start * spec.scale, (points - start - end) * spec.scale)
+			# In points: the controls' short side is TOUCH_LAYOUT_PX.
+			var per_point := float(GameMain.TOUCH_LAYOUT_PX) / minf(points.x, points.y)
+			var expected := Rect2(start * per_point, (points - start - end) * per_point)
+			controls.size = points * per_point
+			shapes[shape] = controls.size
+			controls.use_button.set_mode(USE.Mode.HIDDEN)
+			if not controls.safe_area().is_equal_approx(expected):
+				_fail("%s: the controls must lay out in the safe area %s, not %s" % [shape, expected, controls.safe_area()])
+				return
+			if not _inside_safe_area(controls, shape) or not await _shape(controls, shape):
+				return
 	var rise := _centre(controls, "rise")
 	_touch(controls, 4, rise, true)
 	var use: USE = controls.use_button
@@ -82,7 +122,7 @@ func _run() -> void:
 	if _held().size() > 0:
 		_fail("Teardown left %s held" % [_held()])
 		return
-	print("PASS: touch controls upright and sideways (%s): donor analog strength, multitouch independence, release, pause, stale-finger rejection, cancellation and teardown; look anywhere: a drag starting anywhere but on a control turned the camera (%d starts tried, the left half beside the stick and the hidden use button's place among them), one starting on the stick moved and never turned, a second finger on the held stick never turned, the stick and a look finger worked together, and a look drag over RUN, RISE, DRIVE, the stick and the pause button pressed none of them; the stick took a press just inside its disc's edge and none just outside it or in its square's corner; fingers starting on RUN, RISE and the pause button turned nothing; a look finger pressed again after a lost lift looked from where it was or was RUN's, a newer finger took the look over from one whose lift never came, and others looked after; a stray touch ended the first finger's look until that finger was pressed again; RUN or RISE held and a look finger worked together; rise holds the handbrake with the jetpack; the use button's tap is one F press that a physics tick sees, neither its finger nor a second one on it turns the camera, and drop holds C until the finger lifts or is cancelled, the button changes or hides, the game pauses or the controls go" % [", ".join(PackedStringArray(shapes.values().map(func(size: Vector2) -> String: return "%d x %d px" % [roundi(size.x), roundi(size.y)]))), _looked])
+	print("PASS: touch controls on an iPhone and an iPad, each upright and sideways (%s), laid out inside the safe area each shape's insets give: donor analog strength, multitouch independence, release, pause, stale-finger rejection, cancellation and teardown; look anywhere: a drag starting anywhere but on a control turned the camera (%d starts tried, the left half beside the stick and the hidden use button's place among them), one starting on the stick moved and never turned, a second finger on the held stick never turned, the stick and a look finger worked together, and a look drag over RUN, RISE, DRIVE, the stick and the pause button pressed none of them; the stick took a press just inside its disc's edge and none just outside it or in its square's corner; fingers starting on RUN, RISE and the pause button turned nothing; a look finger pressed again after a lost lift looked from where it was or was RUN's, a newer finger took the look over from one whose lift never came, and others looked after; a stray touch ended the first finger's look until that finger was pressed again; RUN or RISE held and a look finger worked together; rise holds the handbrake with the jetpack; the use button's tap is one F press that a physics tick sees, neither its finger nor a second one on it turns the camera, and drop holds C until the finger lifts or is cancelled, the button changes or hides, the game pauses or the controls go" % [", ".join(PackedStringArray(shapes.keys().map(func(shape: String) -> String: return "%s %d x %d px" % [shape, roundi(shapes[shape].x), roundi(shapes[shape].y)]))), _looked])
 	quit(0)
 
 
@@ -157,6 +197,40 @@ func _shape(controls: TouchControls, shape: String) -> bool:
 	if not await _use_button(controls):
 		return false
 	controls.use_button.set_mode(USE.Mode.HIDDEN)
+	return true
+
+
+## TouchControls.to_controls at its edges: a window with no size (a turn or a
+## resize passing through) and a rect with no area give the whole of the controls;
+## a rect past the window is clipped to it (a 100 x 200 px window under 720 x 1440
+## px of controls, 7.2 a pixel).
+func _conversion_guards() -> bool:
+	var whole := Rect2(0, 0, 720, 1440)
+	for edge: Array in [
+		["no window", Vector2.ZERO, Rect2(0, 10, 50, 50), whole],
+		["no area", Vector2(100, 200), Rect2(10, 10, 0, 50), whole],
+		["past the window", Vector2(100, 200), Rect2(-10, 20, 120, 160), Rect2(0, 144, 720, 1152)],
+	]:
+		var got := TouchControls.to_controls(whole.size, edge[1], edge[2])
+		if not got.is_equal_approx(edge[3]):
+			return _fail("to_controls with %s (window %s, safe %s) gave %s, not %s" % [edge[0], edge[1], edge[2], got, edge[3]])
+	return true
+
+
+## Every control the player can see inside the safe area: the stick's square, RISE,
+## RUN, the use button's place (shown or not) and the pause button's disc.
+func _inside_safe_area(controls: TouchControls, shape: String) -> bool:
+	var safe := controls.safe_area()
+	var pause: Array = controls.describe().pause
+	var parts := {"the pause button": Rect2(Vector2(pause[0], pause[1]) - Vector2.ONE * TouchControls.PAUSE_RADIUS_PX, Vector2.ONE * TouchControls.PAUSE_RADIUS_PX * 2.0)}
+	for child: Node in controls.get_children():
+		if child is Control:
+			parts[str(child.name)] = (child as Control).get_global_rect()
+	if parts.size() != 5:
+		return _fail("%s: expected the stick, RISE, RUN, the use button and the pause button, found %s" % [shape, parts.keys()])
+	for part: String in parts:
+		if not safe.encloses(parts[part]):
+			return _fail("%s: %s at %s must lie inside the safe area %s" % [shape, part, parts[part], safe])
 	return true
 
 

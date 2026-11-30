@@ -24,9 +24,10 @@ extends SceneTree
 ##   - the touch pause button, the pause menu's Options and its Credits and their
 ##     Licences (owner, 2026-11-12): each lies inside the page with thumb-sized
 ##     buttons and a finger's drag scrolls the credits; Back and Resume play on.
-##     Options has the rows a touch screen gets, the web's (main.gd uses touch
-##     controls only in a touch browser): its graphics (owner, 2026-11-14) and the
-##     sound, no shadow levels or time of day; a finger's tap on a resolution puts
+##     Options has the rows each touch screen gets, both in turn: a touch browser's,
+##     the web's graphics (owner, 2026-11-14) and the sound, no shadow levels or
+##     time of day; and the iPhone and iPad app's, a native build's, with the
+##     shadow levels and the time of day too; a finger's tap on a resolution puts
 ##     it on;
 ##   - the frame rate, shown throughout, mirrors the pause button in the other top
 ##     corner of the touch controls' safe area, clear of every touch control;
@@ -66,8 +67,7 @@ const KIT := preload("res://game/scripts/world/street_clutter_kit.gd")
 ## An iPhone's Safari page in device pixels: upright as in the owner's screenshot
 ## (1206 px wide, 2148 px under the status bar and over the address bar), and
 ## sideways (874 x 370 points at 3x).
-const SHAPES := {"upright": Vector2i(1206, 2148), "sideways": Vector2i(2622, 1110)}
-## The height of a menu button on a touch screen (hud.gd's set_touch_instructions),
+const SHAPES := {"upright": Vector2i(1206, 2148), "sideways": Vector2i(2622, 1110)}## The height of a menu button on a touch screen (hud.gd's set_touch_instructions),
 ## and how far a finger drags the credits.
 const THUMB_PX := 64.0
 const CREDITS_DRAG_PX := 120.0
@@ -144,7 +144,7 @@ func _run() -> void:
 	for shape: String in SHAPES:
 		if not await _check_shape(shape):
 			return _finish()
-	print("PASS: touch drive: play waited behind the start prompt (only \"Tap to play\", inside the page held upright and sideways, no touch control, the wind's bed not started and no frame rate though it was switched on, its button focused with a ring that shows on its blue; with an iPhone's notes, the home screen hint and the silent mode line, each centred under the button inside the panel and the page at both shapes, in the web font's characters) and Space on it started play and the wind (%s) as its tap does, the frame rate showing, the notes gone; held upright (%s) and sideways (%s), the touch pause button and Resume left no keyboard prompt and nothing of the HUD over the touch controls, nor did Options (the web's rows: graphics and sound, a finger's tap putting a resolution on), Credits and its Licences, which lay inside the page with thumb-sized buttons, the credits scrolling under a finger; the frame rate shown throughout opposite the pause button, clear of every touch control; beside a parked %s, a different one at each shape where the world has another, DRIVE showed the car inside the screen and clear of the stick, RUN, RISE and the pause button and their labels, a tap got the player in, GET OUT showed the same way there (also after a pause and Resume) and a tap got the player out; look anywhere at both shapes: on foot a drag from the left half above the stick turned the camera, one from the stick walked and never turned, the stick and a look finger worked together and a look drag over RUN and RISE pressed neither; in a car, got into and out of with a finger held and no stuck finger or jump, a drag from open screen glanced the chase camera by its stroke, held and swung back, glanced while other fingers steered and braked and over BRAKE without braking, and drags from the stick or BRAKE never glanced; no keyboard prompt at any step (%d checks)" % ["playing" if Sound.has_takes(Sound.WIND_BED) else "silent, with no takes", _size_text("upright"), _size_text("sideways"), ", ".join(PackedStringArray(_bodies())), _checked.size()])
+	print("PASS: touch drive (Options passed with the iPhone and iPad app's rows as well as the web's): play waited behind the start prompt (only \"Tap to play\", inside the page held upright and sideways, no touch control, the wind's bed not started and no frame rate though it was switched on, its button focused with a ring that shows on its blue; with an iPhone's notes, the home screen hint and the silent mode line, each centred under the button inside the panel and the page at both shapes, in the web font's characters) and Space on it started play and the wind (%s) as its tap does, the frame rate showing, the notes gone; held upright (%s) and sideways (%s), the touch pause button and Resume left no keyboard prompt and nothing of the HUD over the touch controls, nor did Options (the web's rows: graphics and sound, a finger's tap putting a resolution on), Credits and its Licences, which lay inside the page with thumb-sized buttons, the credits scrolling under a finger; the frame rate shown throughout opposite the pause button, clear of every touch control; beside a parked %s, a different one at each shape where the world has another, DRIVE showed the car inside the screen and clear of the stick, RUN, RISE and the pause button and their labels, a tap got the player in, GET OUT showed the same way there (also after a pause and Resume) and a tap got the player out; look anywhere at both shapes: on foot a drag from the left half above the stick turned the camera, one from the stick walked and never turned, the stick and a look finger worked together and a look drag over RUN and RISE pressed neither; in a car, got into and out of with a finger held and no stuck finger or jump, a drag from open screen glanced the chase camera by its stroke, held and swung back, glanced while other fingers steered and braked and over BRAKE without braking, and drags from the stick or BRAKE never glanced; no keyboard prompt at any step (%d checks)" % ["playing" if Sound.has_takes(Sound.WIND_BED) else "silent, with no takes", _size_text("upright"), _size_text("sideways"), ", ".join(PackedStringArray(_bodies())), _checked.size()])
 	_finish()
 
 
@@ -688,35 +688,14 @@ func _credits_and_resume(shape: String) -> bool:
 	_finger(4, Vector2(at[0], at[1]), false)
 	if not _require(paused and hud.pause_panel.visible, "%s: the touch pause button did not pause before Options and Credits." % shape):
 		return false
-	# Options with the rows a touch screen (the web) gets, inside the page, every
-	# button thumb-sized and clear of the others; a finger's tap on 50 % puts it on
-	# and one on 100 % puts the full resolution back; Back to the pause menu.
-	_as_on_the_web(hud)
-	hud.options_button.pressed.emit()
-	for _frame in 2:
-		await process_frame
+	# Options with the rows each touch screen gets (a touch browser's, the iPhone
+	# and iPad app's), inside the page, every button and slider thumb-sized and
+	# clear of the others; a finger's tap on 50 % puts it on and one on 100 % puts
+	# the full resolution back; Back to the pause menu.
+	for app: bool in [false, true]:
+		if not await _check_options(shape, app):
+			return false
 	var page := Rect2(Vector2.ZERO, hud.get_viewport_rect().size)
-	var options := hud.options_panel.get_global_rect()
-	if not _require(paused and hud.options_visible() and page.encloses(options), "%s: Options shows at %s, not inside the page %s (paused %s)." % [shape, options, page, paused]) \
-	or not _require(not hud.shadow_row.is_visible_in_tree() and not hud.time_row.is_visible_in_tree() and hud.resolutions.is_visible_in_tree() and hud.show_frame_rate.is_visible_in_tree() and hud.sound_volume.is_visible_in_tree(), "%s: a touch screen's Options must show the web's rows: graphics and sound, no shadow levels or time of day." % shape):
-		return false
-	var buttons: Array = (hud.frame_rates.get_children() if hud.frame_rates.is_visible_in_tree() else []) + hud.resolutions.get_children() + [hud.show_frame_rate, hud.sound_mute, hud.options_back_button]
-	for i in buttons.size():
-		var button := buttons[i] as Button
-		if not _require(button.size.y >= THUMB_PX and options.encloses(button.get_global_rect()), "%s: Options' %s must lie in the panel and be at least %d px tall (%s)." % [shape, button.text, THUMB_PX, button.get_global_rect()]):
-			return false
-		for other: Button in buttons.slice(i + 1):
-			if not _require(not button.get_global_rect().intersects(other.get_global_rect()), "%s: Options' %s and %s overlap." % [shape, button.text, other.text]):
-				return false
-	for id: String in ["50", "100"]:
-		_screen_tap(6, (hud.resolutions.get_node(id) as Control).get_global_rect().get_center())
-		await process_frame
-		var scale := _main.get_viewport().scaling_3d_scale
-		if not _require(paused and _main.graphics.current.resolution == id and (hud.resolutions.get_node(id) as Button).button_pressed and is_equal_approx(scale, float(GraphicsSettings.find(GraphicsSettings.RESOLUTION_KEY, id).get("scale", 1.0))), "%s: a finger's tap on Options' %s %% must put it on (on: %s, 3D scale %.2f, paused %s)." % [shape, id, _main.graphics.current.resolution, scale, paused]):
-			return false
-	hud.options_back_button.pressed.emit()
-	if not _require(not hud.options_visible() and hud.pause_panel.visible, "%s: Back on Options must go back to the pause menu." % shape):
-		return false
 	hud.credits_button.pressed.emit()
 	for view: ScrollContainer in [hud.credits_list, hud.credits_licences]:
 		if view == hud.credits_licences:
@@ -749,13 +728,47 @@ func _credits_and_resume(shape: String) -> bool:
 	return _check_hud("%s, after the credits and Resume" % shape)
 
 
-## The options rows a touch screen gets. main.gd uses touch controls only in a
-## touch browser, so they are the web's: Off alone (no shadow row), no time of day,
-## and the graphics as the web offers them (GraphicsSettings.offered).
-func _as_on_the_web(hud: GameHUD) -> void:
-	hud.set_shadow_levels(ShadowQuality.LEVELS.filter(func(level: Dictionary) -> bool: return level.web), "off")
-	hud.set_time_controls(false)
-	hud.set_graphics(GraphicsSettings.offered(GraphicsSettings.FRAME_RATE_KEY, true), GraphicsSettings.offered(GraphicsSettings.RESOLUTION_KEY, true), _main.graphics.current)
+## Options from the pause menu with one touch screen's rows (_touch_rows), and
+## Back: see _credits_and_resume.
+func _check_options(shape: String, app: bool) -> bool:
+	var hud := _main.hud
+	var label := "%s, %s Options" % [shape, "the iPhone and iPad app's" if app else "a touch browser's"]
+	_touch_rows(hud, app)
+	hud.options_button.pressed.emit()
+	for _frame in 2:
+		await process_frame
+	var page := Rect2(Vector2.ZERO, hud.get_viewport_rect().size)
+	var options := hud.options_panel.get_global_rect()
+	if not _require(paused and hud.options_visible() and page.encloses(options), "%s show at %s, not inside the page %s (paused %s)." % [label, options, page, paused]) \
+	or not _require(hud.shadow_row.is_visible_in_tree() == app and hud.time_row.is_visible_in_tree() == app and hud.resolutions.is_visible_in_tree() and hud.show_frame_rate.is_visible_in_tree() and hud.sound_volume.is_visible_in_tree(), "%s must show the graphics and the sound, %s shadow levels or time of day (shadows %s, time %s)." % [label, "with" if app else "no", hud.shadow_row.is_visible_in_tree(), hud.time_row.is_visible_in_tree()]):
+		return false
+	var controls: Array = (hud.shadow_levels.get_children() if app else []) + (hud.frame_rates.get_children() if hud.frame_rates.is_visible_in_tree() else []) + hud.resolutions.get_children() + [hud.show_frame_rate] + ([hud.time_date_slider, hud.time_slider, hud.time_now_button] if app else []) + [hud.sound_volume, hud.sound_mute, hud.options_back_button]
+	for i in controls.size():
+		var control := controls[i] as Control
+		if not _require(control.size.y >= THUMB_PX and options.encloses(control.get_global_rect()), "%s: %s must lie in the panel %s and be at least %d px tall (%s)." % [label, control.name, options, THUMB_PX, control.get_global_rect()]):
+			return false
+		for other: Control in controls.slice(i + 1):
+			if not _require(not control.get_global_rect().intersects(other.get_global_rect()), "%s: %s and %s overlap." % [label, control.name, other.name]):
+				return false
+	for id: String in ["50", "100"]:
+		_screen_tap(6, (hud.resolutions.get_node(id) as Control).get_global_rect().get_center())
+		await process_frame
+		var scale := _main.get_viewport().scaling_3d_scale
+		if not _require(paused and _main.graphics.current.resolution == id and (hud.resolutions.get_node(id) as Button).button_pressed and is_equal_approx(scale, float(GraphicsSettings.find(GraphicsSettings.RESOLUTION_KEY, id).get("scale", 1.0))), "%s: a finger's tap on %s %% must put it on (on: %s, 3D scale %.2f, paused %s)." % [label, id, _main.graphics.current.resolution, scale, paused]):
+			return false
+	hud.options_back_button.pressed.emit()
+	return _require(not hud.options_visible() and hud.pause_panel.visible, "%s: Back must go back to the pause menu." % label)
+
+
+## The options rows a touch screen gets, as main.gd gives them: in a touch
+## browser the web's, Off alone (no shadow row), no time of day and the graphics
+## as the web offers them; in the iPhone and iPad app (app) a native build's,
+## every shadow level, the time of day (DayClock.enabled there) and every
+## graphics choice (GraphicsSettings.offered).
+func _touch_rows(hud: GameHUD, app: bool) -> void:
+	hud.set_shadow_levels(ShadowQuality.LEVELS.filter(func(level: Dictionary) -> bool: return app or level.web), "medium" if app else "off")
+	hud.set_time_controls(app)
+	hud.set_graphics(GraphicsSettings.offered(GraphicsSettings.FRAME_RATE_KEY, not app), GraphicsSettings.offered(GraphicsSettings.RESOLUTION_KEY, not app), _main.graphics.current)
 
 
 ## WCAG's contrast ratio of two colours (sRGB, alpha aside): 1 to 21.

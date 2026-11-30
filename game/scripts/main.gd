@@ -225,7 +225,7 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	player.hide()
 	player.set_gameplay_enabled(false)
-	if OS.has_feature("web") and bool(JavaScriptBridge.eval("navigator.maxTouchPoints > 0")):
+	if OS.has_feature("ios") or (OS.has_feature("web") and bool(JavaScriptBridge.eval("navigator.maxTouchPoints > 0"))):
 		use_touch_controls()
 	if OS.has_feature("web"):
 		_web_blur_callback = JavaScriptBridge.create_callback(_on_web_blur)
@@ -265,8 +265,10 @@ static func drive_trace_requested() -> bool:
 	return OS.get_cmdline_user_args().has("--trace-drive")
 
 
-## Touch play, as on a touch browser (navigator.maxTouchPoints > 0: _ready calls
-## it there, and the touch tests do): the HUD laid out for a screen
+## Touch play, as on a touch browser (navigator.maxTouchPoints > 0) or an iPhone
+## or iPad app (_ready calls it there, and the touch tests do), the same controls
+## on both; the app has no start prompt, as no desktop has (start_prompt): the HUD
+## laid out for a screen
 ## TOUCH_LAYOUT_PX or more each way, the touch controls over it (their II button
 ## pauses), the controls screen's touch list and the cars told there is no F key.
 ## Called before the world is ready, play hands the touch controls the cars and
